@@ -1,0 +1,137 @@
+// Package state 管理 agent 本地状态：session.open 换发的长期凭证（设计文档 §11）
+// 与链跳配置件记录（§21.1，重启重建 config.json 与重发幂等的依据）。
+package state
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"time"
+
+	"lattix/shared"
+)
+
+// ConnectionStatus is a credential-free runtime snapshot consumed by latx-ag.
+type ConnectionStatus struct {
+	Connected    bool      `json:"connected"`
+	Panel        string    `json:"panel"`
+	ServerID     int64     `json:"server_id,omitempty"`
+	AgentVersion string    `json:"agent_version"`
+	PID          int       `json:"pid"`
+	ChangedAt    time.Time `json:"changed_at"`
+	LastError    string    `json:"last_error,omitempty"`
+}
+
+// State 是 agent 落盘的本地状态。
+type State struct {
+	Token            string                         `json:"token"`     // 长期服务器 token（session.open 换发）
+	ServerID         int64                          `json:"server_id"` // 面板分配的服务器 id
+	PanelInstanceID  string                         `json:"panel_instance_id"`
+	CredentialEpoch  int64                          `json:"credential_epoch"`
+	PanelObservation *shared.PanelLifecycleSnapshot `json:"panel_observation,omitempty"`
+	AuthRejected     bool                           `json:"auth_rejected,omitempty"`
+	ChainPieces      []ChainPiece                   `json:"chain_pieces,omitempty"`
+}
+
+// ChainPiece 是一个链跳配置件（§21.1 piece）的落盘记录：
+// 渲染后的配置件原样保存，agent 重启重建 config.json 时与节点同等并入（§17 净化路径同理）；
+// Port/PrivateKey/PublicKey 供重发幂等复用（端口与公钥不变，下游 bridge 凭证不失效）。
+type ChainPiece struct {
+	HopID      int64             `json:"hop_id"`
+	Kind       string            `json:"kind"`                  // portal|bridge|forward
+	Port       int               `json:"port,omitempty"`        // portal/forward：已分配端口
+	PrivateKey string            `json:"private_key,omitempty"` // portal：Reality 私钥（不出本机）
+	PublicKey  string            `json:"public_key,omitempty"`  // portal：对应公钥（回执值）
+	Inbound    json.RawMessage   `json:"inbound,omitempty"`     // portal/forward 的 inbound
+	Outbound   json.RawMessage   `json:"outbound,omitempty"`    // bridge 的 interconn outbound
+	Outbounds  []json.RawMessage `json:"outbounds,omitempty"`   // shared endpoint 的逐链 outbound
+	Reverse    json.RawMessage   `json:"reverse,omitempty"`     // reverse.portals/bridges 条目
+	Rules      []json.RawMessage `json:"rules,omitempty"`       // routing 规则
+}
+
+// Load 读取状态文件；不存在或为空时返回零值 State（首次启动）。
+func Load(path string) (State, error) {
+	var st State
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return st, nil
+	}
+	if err != nil {
+		return st, err
+	}
+	if len(b) == 0 {
+		return st, nil
+	}
+	if err := json.Unmarshal(b, &st); err != nil {
+		return st, err
+	}
+	return st, nil
+}
+
+// Save 原子写入状态文件（tmp + rename，0600）。
+func Save(path string, st State) error {
+	b, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func SaveConnectionStatus(path string, status ConnectionStatus) error {
+	b, err := json.MarshalIndent(status, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func LoadSettings(path string) (shared.AgentSettingsDocument, error) {
+	var settings shared.AgentSettingsDocument
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return settings, nil
+	}
+	if err != nil {
+		return settings, err
+	}
+	if err := json.Unmarshal(b, &settings); err != nil {
+		return settings, err
+	}
+	if err := settings.Validate(); err != nil {
+		return shared.AgentSettingsDocument{}, err
+	}
+	return settings, nil
+}
+
+func SaveSettings(path string, settings shared.AgentSettingsDocument) error {
+	if err := settings.Validate(); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(settings, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}

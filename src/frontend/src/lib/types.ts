@@ -1,0 +1,979 @@
+import type { components } from './api-contract.generated'
+
+export interface DashboardStats {
+  servers: number
+  servers_online: number
+  links: number
+  links_active: number
+  links_degraded: number
+  users: number
+}
+
+export interface ServerMetrics {
+  load1: number
+  load5: number
+  load15: number
+  cpu_percent: number | null
+  mem_total: number
+  mem_used: number
+  disk_total: number
+  disk_used: number
+  network_interface: string
+  network_tx_bytes: number
+  network_rx_bytes: number
+  network_tx_bps: number | null
+  network_rx_bps: number | null
+  uptime_seconds: number
+  latency_ms: number | null
+  updated_at: string
+}
+
+export interface ServerMetricSeries {
+  server_id: number
+  samples: ServerMetrics[]
+}
+
+// NAT 可用端口段的一项（§21）：外部段 [pub_start,pub_end] 映射到内部监听段；
+// listen_* 省略 = 1:1 映射。
+export interface PortRange {
+  pub_start: number
+  pub_end: number
+  listen_start?: number
+  listen_end?: number
+}
+
+export type MachineType = 'direct' | 'nat'
+export type ServerConnectionState =
+  | 'never_connected'
+  | 'connecting'
+  | 'reconnecting'
+  | 'online'
+  | 'offline'
+  | 'auth_rejected'
+export type AgentSessionKind = 'initial' | 'reconnect'
+
+export interface Provider {
+  id: number
+  name: string
+  website_url: string
+}
+
+export type BillingStatus = 'disabled' | 'active' | 'due_today' | 'assumed_valid' | 'expired'
+export type IntervalUnit = 'day' | 'month' | 'year'
+export type TrafficAccountingMode = 'outbound' | 'bidirectional' | 'max'
+
+export interface ConvertedCost {
+  amount_minor: number
+  currency: string
+  rate_date: string
+  source: 'identity' | 'frankfurter' | 'custom_anchor'
+  anchor_currency?: string
+}
+
+export interface BillingProfile {
+  enabled: boolean
+  provider: Provider | null
+  amount_minor: number
+  currency: string
+  service_started_on: string
+  interval_count: number
+  interval_unit: IntervalUnit
+  next_renewal_on: string
+  status: BillingStatus
+  assumed_valid_through: string
+  status_changed_at: string
+  public_converted?: ConvertedCost
+  custom_converted?: ConvertedCost
+}
+
+export interface TrafficPlan {
+  quota_bytes: number | null
+  accounting_mode: TrafficAccountingMode
+  reset_anchor_on: string
+  reset_count: number
+  reset_unit: IntervalUnit
+  period_started_on: string
+  next_reset_on: string
+  tx_bytes: number
+  rx_bytes: number
+  used_bytes: number
+  complete: boolean
+}
+
+export interface BillingInput {
+  enabled: boolean
+  provider_id: number
+  amount_minor: number
+  currency: string
+  service_started_on: string
+  interval_count: number
+  interval_unit: IntervalUnit
+  next_renewal_on: string
+}
+
+export type BillingStatsGranularity = 'day' | 'month' | 'year'
+export type BillingStatsRateMode = 'public' | 'custom'
+
+export interface BillingActualServerStats {
+  server_id: number
+  alias: string
+  country_code: string
+  location: string
+  currency: string
+  amount_minor: number
+  interval_count: number
+  interval_unit: IntervalUnit
+  service_started_on: string
+  status: BillingStatus
+  days_active: number
+  daily_minor: number
+  daily_custom_minor?: number
+  actual_costs_public: number[]
+  actual_costs_custom?: number[]
+}
+
+export interface BillingActualStats {
+  reporting_currency: string
+  granularity: BillingStatsGranularity
+  from: string
+  to: string
+  rate_mode: BillingStatsRateMode
+  rate_date?: string
+  custom_available: boolean
+  periods: string[]
+  servers: BillingActualServerStats[]
+  actual_totals_public: number[]
+  actual_totals_custom?: number[]
+}
+
+export interface BillingEstimatedServerStats {
+  server_id: number
+  alias: string
+  country_code: string
+  location: string
+  currency: string
+  amount_minor: number
+  interval_count: number
+  interval_unit: IntervalUnit
+  service_started_on: string
+  status: BillingStatus
+  days_active: number
+  daily_minor: number
+  daily_custom_minor?: number
+  estimated_costs_public: number[]
+  estimated_costs_custom?: number[]
+}
+
+export interface BillingEstimatedStats {
+  reporting_currency: string
+  granularity: BillingStatsGranularity
+  from: string
+  to: string
+  rate_mode: BillingStatsRateMode
+  rate_date?: string
+  custom_available: boolean
+  periods: string[]
+  servers: BillingEstimatedServerStats[]
+  estimated_totals_public: number[]
+  estimated_totals_custom?: number[]
+}
+
+export interface TrafficPlanInput {
+  quota_bytes: number | null
+  accounting_mode: TrafficAccountingMode
+  reset_anchor_on: string
+  reset_count: number
+  reset_unit: IntervalUnit
+}
+
+export interface Server {
+  id: number
+  alias: string
+  connection_state: ServerConnectionState
+  session_id?: string
+  session_kind?: AgentSessionKind
+  last_connected_at: string | null
+  last_disconnected_at: string | null
+  last_reconnected_at: string | null
+  reconnect_count: number
+  last_disconnect_reason: string
+  last_seen_at: string | null
+  xray_version: string | null
+  agent_version: string | null
+  address: string
+  learned_addr: string
+  nic_addresses: string[]
+  config_drift: boolean
+  machine_type: MachineType
+  allowed_ports: PortRange[]
+  tags: string[]
+  country_code: string
+  location: string
+  agent_settings_status: 'synced' | 'pending' | 'failed'
+  agent_settings_revision: number
+  agent_settings_desired_revision: number
+  agent_settings_error: string
+  agent_settings_reported_at: string | null
+  metrics: ServerMetrics | null
+  billing: BillingProfile
+  traffic_plan: TrafficPlan
+  created_at: string
+}
+
+export type ServerTestCategory =
+  | 'ip_quality'
+  | 'tcp_ipv4'
+  | 'tcp_ipv6'
+  | 'large_packet_ipv4'
+  | 'cernet_ipv4'
+  | 'cernet2_ipv6'
+  | 'return_route_ipv4'
+  | 'return_route_ipv6'
+  | 'international'
+  | 'speed'
+
+export type ServerTestTaskStatus =
+  | 'queued'
+  | 'accepted'
+  | 'running'
+  | 'succeeded'
+  | 'completed_with_errors'
+  | 'failed'
+
+export interface ServerTestCategoryProgress {
+  category: ServerTestCategory
+  status: string
+  completed: number
+  total: number
+  message?: string
+}
+
+export interface ServerTestProgress {
+  schema_version: number
+  task_id: string
+  generation: number
+  sequence: number
+  status: ServerTestTaskStatus
+  phase: string
+  completed: number
+  total: number
+  message?: string
+  categories: ServerTestCategoryProgress[]
+}
+
+export interface ServerTestEnvironment {
+  probe_method: string
+  degraded: boolean
+  degraded_reason?: string
+  sandbox: string
+  sandbox_reason?: string
+  privileges: string
+  ipv6_available?: boolean
+}
+
+export interface ServerTestCategoryResult {
+  category: ServerTestCategory
+  status: string
+  summary?: Record<string, unknown>
+  items?: Array<Record<string, unknown>>
+  ip_quality?: IPQualityResult
+  error_code?: string
+  error_message?: string
+}
+
+export interface ServerTestReport {
+  schema_version: number
+  task_id: string
+  generation: number
+  status: ServerTestTaskStatus
+  started_at: string
+  completed_at: string
+  agent_version: string
+  catalog_version: string
+  environment: ServerTestEnvironment
+  categories: ServerTestCategoryResult[]
+  error_code?: string
+  error_message?: string
+}
+
+export interface ServerTestTask {
+  server_id: number
+  task_id: string
+  generation: number
+  status: ServerTestTaskStatus
+  categories: ServerTestCategory[]
+  catalog_version: string
+  catalog_hashes: Record<string, string>
+  progress?: ServerTestProgress
+  result?: ServerTestReport
+  error_code?: string
+  error_message?: string
+  agent_version?: string
+  created_at: string
+  accepted_at?: string
+  started_at?: string
+  completed_at?: string
+  updated_at: string
+}
+
+export interface ServerTestCatalogStatus {
+  available: boolean
+  refreshing: boolean
+  source_url: string
+  fetched_at?: string
+  catalog_sha256?: string
+  last_attempt_at: string
+  last_error?: string
+  last_error_at?: string
+}
+
+// 命令日志条目（GET /api/server/list-commands，§4）。
+export type CommandStatus = components['schemas']['CommandStatus']
+
+export interface CommandLog {
+  id: number
+  request_id: string
+  trace_id: string
+  type: string
+  status: CommandStatus
+  error?: string
+  attempts: number
+  created_at: string
+  updated_at: string
+}
+
+export interface CreateServerResponse {
+  server: Server
+  bootstrap_token: string
+  install_command: string
+}
+
+export type NodeStatus = 'pending' | 'applying' | 'active' | 'failed'
+
+export interface RealizedConfig {
+  port: number
+  public_key?: string
+  short_id?: string
+  server_name?: string
+  flow?: string
+  fingerprint?: string
+  network?: string
+  service_name?: string
+  path?: string
+  mode?: string
+  host?: string
+  method?: string
+  encryption?: string
+}
+
+export interface Traffic {
+  up: number
+  down: number
+}
+
+export interface CleanupInbound {
+  tag: string
+  port: number
+}
+
+export interface CleanupXrayResult {
+  removed_inbounds: CleanupInbound[]
+  removed_pieces: string[]
+}
+
+export type VirtualConfig = components['schemas']['VirtualConfig']
+
+export interface XrayNode {
+  id: number
+  name: string
+  server_id: number
+  server_alias: string
+  protocol: string
+  port: number | null
+  status: NodeStatus
+  error: string | null
+  traffic: Traffic | null
+  config_template: VirtualConfig
+  realized_config: RealizedConfig | null
+  created_at: string
+}
+
+export interface CreateNodeRequest {
+  name: string
+  server_id: number
+  protocol?: string
+  port?: number
+  short_id?: string
+  dest?: string
+  server_names?: string[]
+  fingerprint?: string
+  network?: string
+  service_name?: string
+  path?: string
+  mode?: string
+  host?: string
+  flow?: string
+  method?: string
+  encryption?: string
+  target_address?: string
+  target_port?: number
+}
+
+export type ChainStatus =
+  | 'pending'
+  | 'applying'
+  | 'active'
+  | 'degraded'
+  | 'failed'
+  | 'waiting_for_agent'
+  | 'active_unconfirmed'
+  | 'active_failed'
+  | 'cleanup_pending'
+  | 'invalid'
+export type ChainHopRole = 'entry' | 'middle' | 'exit'
+
+export interface ChainHop {
+  id: number
+  seq: number
+  server_id: number
+  server_alias: string
+  role: ChainHopRole
+  node_id: number
+  status: NodeStatus
+  error: string
+  forward_port: number // entry 跳 = 订阅端口（监听侧）
+  portal_port: number
+  portal_public_key?: string
+  tunnel_uuid?: string
+  traffic?: ChainTraffic
+}
+
+export interface ChainTraffic {
+  raw_up: number
+  raw_down: number
+  effective_up: number
+  effective_down: number
+}
+
+export interface ChainTrafficBucket extends ChainTraffic {
+  Date?: string
+  date?: string
+}
+
+export interface ChainRevisionTask {
+  key: string
+  phase: 'apply' | 'cleanup'
+  action: string
+  kind: string
+  hop_id: number
+  server_id: number
+  status: 'pending' | 'queued' | 'acked' | 'failed' | 'abandoned'
+  error: string
+}
+
+export interface Chain {
+  id: number
+  name: string
+  status: ChainStatus
+  error: string // 失败时定位到跳
+  created_at: string
+  hops: ChainHop[] // 按 seq 升序：首位入口，末位出口
+  service_node_id: number
+  endpoint_id: number
+  entry_port: number
+  endpoint_status?: NodeStatus
+  endpoint_error?: string
+  traffic_multiplier: string
+  traffic?: ChainTraffic
+  published_revision_id: number
+  desired_revision_id: number
+  revision_status?: string
+  revision_forced: boolean
+  revision_tasks: ChainRevisionTask[]
+  service_config?: VirtualConfig
+}
+
+// 链路构图提交（§21）：依次入口 / 中间跳（0-2）/ 出口，出口携带业务节点协议表单，
+// 入口端口可空 = 自动。node.server_id 由后端按 exit.server_id 覆盖。
+export interface CreateChainRequest {
+	name: string
+	hops?: { server_id: number }[]
+  entry: { server_id: number }
+  middle: { server_id: number }[]
+  exit: { server_id: number }
+  entry_port?: number
+	node: Omit<CreateNodeRequest, 'server_id' | 'name'>
+	traffic_multiplier?: string
+}
+
+export interface EditChainRequest {
+  chain_id: number
+  name: string
+  hops: { server_id: number }[]
+  entry_port?: number
+  node: Omit<CreateNodeRequest, 'server_id' | 'name'>
+  traffic_multiplier: string
+}
+
+export interface SubUser {
+  id: number
+  name: string
+  uuid: string
+  sub_token: string
+  sub_url: string
+  sub_links_url: string
+  node_ids: number[]
+  chain_ids: number[]
+  chain_assignments: Array<{
+    id: number
+    chain_id: number
+    endpoint_id: number
+    access_uuid: string
+  }>
+  traffic: Traffic | null
+  expires_at: string | null
+  expired: boolean
+  disabled: boolean
+  traffic_limit: number
+  traffic_reset_day: number
+  sub_title: string
+  sub_announcement: string
+  plan_name: string
+  app_url: string
+  routing: SubscriptionRoutingProfile
+  subscription_snapshot: SubscriptionSnapshotStatus
+  created_at: string
+}
+
+export interface SubscriptionRoutingProfile {
+  mode: 'suggested' | 'template'
+  preset: 'minimal' | 'balanced' | 'comprehensive'
+  categories: string[]
+  portable_template_id: string
+  mihomo_template_id: string
+  singbox_template_id: string
+  quanx_template_id: string
+}
+
+export interface SubscriptionSnapshotStatus {
+  status: 'missing' | 'pending' | 'ready' | 'error'
+  error?: string
+  revision: number
+  source_label?: string
+  generated_at?: string
+  warnings?: string[]
+}
+
+export type SubscriptionPreviewFormat = 'clash' | 'singbox' | 'quanx' | 'quanx-config' | 'links'
+
+export interface SubscriptionPreview {
+  format: SubscriptionPreviewFormat
+  revision: number
+  content_type: string
+  content: string
+  generated_at: string
+  warnings?: string[]
+}
+
+export interface SubscriptionRuleCategory {
+  id: string
+  label: string
+  icon: string
+  default: string
+  in_minimal: boolean
+  in_balanced: boolean
+}
+
+export interface SubscriptionTemplate {
+  id: string
+  name: string
+  kind: 'portable' | 'acl4ssr' | 'mihomo' | 'singbox' | 'quanx'
+  origin: 'local' | 'github'
+  source_url: string
+  content?: string
+  content_sha256: string
+  license: string
+  readonly: boolean
+  fetched_at?: string
+  last_attempt_at?: string
+  last_error?: string
+  created_at: string
+  updated_at: string
+}
+
+export type CertInfo = components['schemas']['CertInfo']
+
+export type TLSMode = '' | 'off' | 'cert' | 'acme' | 'path'
+
+export interface AgentSettings {
+  revision: number
+  reconnect: {
+    mode: 'infinite' | 'limited'
+    max_retries: number
+  }
+  telemetry: {
+    interval_seconds: number
+  }
+  drift_detection: {
+    interval_seconds: number
+  }
+}
+
+export type InspectionUnit = 'minute' | 'hour' | 'day' | 'month' | 'year'
+
+export interface InspectionSchedule {
+  every: number
+  unit: InspectionUnit
+  at?: string
+}
+
+export interface ReleaseInspectionSettings {
+  agent: InspectionSchedule
+  xray: InspectionSchedule
+}
+
+export interface ExchangeRate {
+  base_currency: string
+  quote_currency: string
+  rate: string
+  rate_date: string
+  source: string
+  fetched_at: string
+}
+
+export interface CustomExchangeRate {
+  id: number
+  source_currency: string
+  source_amount: string
+  target_currency: string
+  target_amount: string
+  enabled: boolean
+  updated_at: string
+}
+
+export interface ExchangeRateSettings {
+  reporting_currency: string
+  rates: ExchangeRate[]
+  custom_rates: CustomExchangeRate[]
+}
+
+export interface ReleaseVersions {
+  kind: 'agent' | 'xray'
+  versions: string[]
+  fetched_at: string
+  stale: boolean
+  message?: string
+}
+
+export interface PanelSettings {
+  timezone: string
+  traffic_timezone: string
+  public_url: string
+  tls_mode: TLSMode
+  tls_cert: CertInfo | null
+  tls_key_set: boolean
+  tls_domain: string
+  tls_dir: string
+  acme_domain: string
+  acme_email: string
+  running_tls_mode: 'off' | 'cert' | 'acme' | 'path'
+  restart_required: boolean
+  admin_user: string
+  panel_version: string
+  password_override: boolean
+  alert_webhook_url: string
+  alert_telegram_bot_token_set: boolean
+  alert_telegram_chat_id: string
+  operation_log_limit: number
+  request_log_max_mb: number
+  request_log_level: LogSeverity
+  log_dir: string
+  request_log_usage_bytes: number
+  request_log_dropped: number
+  backup_includes_logs: boolean
+  agent: AgentSettings
+  release_inspection: ReleaseInspectionSettings
+  billing_inspection: InspectionSchedule
+  exchange_rate_inspection: InspectionSchedule
+  reporting_currency: string
+}
+
+export interface UpdateSettingsRequest {
+  timezone: string
+  traffic_timezone: string
+  public_url: string
+  tls_mode: TLSMode
+  tls_cert_pem?: string
+  tls_key_pem?: string
+  tls_domain?: string
+  acme_domain: string
+  acme_email: string
+  alert_webhook_url: string
+  alert_telegram_bot_token?: string
+  alert_telegram_chat_id: string
+  operation_log_limit: number
+  request_log_max_mb: number
+  request_log_level: LogSeverity
+  agent: AgentSettings
+  release_inspection: ReleaseInspectionSettings
+  billing_inspection: InspectionSchedule
+  exchange_rate_inspection: InspectionSchedule
+  reporting_currency: string
+}
+
+export interface SubSettings {
+  title: string
+  announcement: string
+  custom_css: string
+  update_interval: number
+  traffic_history_keep: number
+  plan_name: string
+  app_url: string
+}
+
+export interface AlertChannelResult {
+  configured: boolean
+  ok: boolean
+  error?: string
+}
+
+export interface AlertTestResult {
+  webhook: AlertChannelResult
+  telegram: AlertChannelResult
+}
+
+// 面板自更新（GitHub release 钉版）：版本检测结果与更新进度快照。
+export interface PanelVersionInfo {
+  current: string
+  latest: string
+  update_available: boolean
+  can_update: boolean
+  message?: string
+}
+
+export type PanelUpdateStage =
+  | ''
+  | 'check'
+  | 'download'
+  | 'verify'
+  | 'extract'
+  | 'apply'
+  | 'restart'
+  | 'done'
+  | 'failed'
+
+export interface PanelUpdateStatus {
+  running: boolean
+  stage: PanelUpdateStage
+  percent: number
+  message: string
+  error?: string
+  current_version: string
+  target_version: string
+}
+
+export type PanelLifecycleState = 'startup' | 'active' | 'updating' | 'faulted'
+
+export interface PanelLifecycleSnapshot {
+  panel_instance_id: string
+  state: PanelLifecycleState
+  epoch: string
+  revision: number
+  entered_at: string
+  fault?: string
+  retry_policy: {
+    min_ms: number
+    max_ms: number
+  }
+  latency_resume_window_ms: number
+}
+
+export type LogSeverity = 'debug' | 'info' | 'warning' | 'error'
+export type OperationCategory =
+  | 'server'
+  | 'chain'
+  | 'user'
+  | 'settings'
+  | 'panel'
+  | 'agent'
+  | 'command'
+  | 'auth'
+  | 'log'
+
+export interface OperationLogEntry {
+  id: number
+  event_id: string
+  timestamp: string
+  severity: LogSeverity
+  category: OperationCategory
+  action: string
+  server_id?: number
+  server?: string
+  node_id?: number
+  detail: string
+  operator?: string
+  ip?: string
+  request_id?: string
+  trace_id?: string
+}
+
+export interface OperationLogPage {
+  items: OperationLogEntry[]
+  total: number
+}
+
+export interface RequestLogEntry {
+  timestamp: string
+  request_id: string
+  trace_id: string
+  severity: LogSeverity
+  transport: 'http' | 'websocket'
+  method?: string
+  path?: string
+  route?: string
+  rpc_type?: string
+  attributes?: Record<string, string>
+  http_status?: number
+  rpc_code?: string
+  duration_ms: number
+  response_bytes: number
+  operator?: string
+  ip?: string
+  user_agent?: string
+  error_summary?: string
+  idempotency_replayed?: boolean
+}
+
+export interface RequestLogStatus {
+  usage_bytes: number
+  max_bytes: number
+  dropped: number
+  directory: string
+  segment_count: number
+}
+
+export interface RequestLogPage {
+  items: RequestLogEntry[]
+  status: RequestLogStatus
+}
+
+export interface IPQualityResult {
+  schema_version: number
+  script_version: string
+  script_stale?: boolean
+  families: IPQualityFamily[]
+}
+
+export interface IPQualityFamily {
+  family: 'ipv4' | 'ipv6' | 'dualstack'
+  Head: IPQualityHead
+  Info: IPQualityInfo
+  Type: IPQualityType
+  Score?: Record<string, string>
+  Factor: IPQualityFactor
+  Media?: Record<string, IPQualityMediaStatus>
+  Mail: IPQualityMail
+  raw?: string
+}
+
+export interface IPQualityHead {
+  IP: string
+  Command?: string
+  GitHub?: string
+  Time?: string
+  Version?: string
+}
+
+export interface IPQualityInfo {
+  ASN?: string
+  Organization?: string
+  Latitude?: string
+  Longitude?: string
+  DMS?: string
+  Map?: string
+  TimeZone?: string
+  City?: IPQualityCity
+  Region?: IPQualityRegion
+  Continent?: IPQualityRegion
+  RegisteredRegion?: IPQualityRegion
+  Type?: string
+}
+
+export interface IPQualityCity {
+  Name?: string
+  PostalCode?: string
+  SubCode?: string
+  Subdivisions?: string
+}
+
+export interface IPQualityRegion {
+  Code?: string
+  Name?: string
+}
+
+export interface IPQualityType {
+  Usage?: Record<string, string>
+  Company?: Record<string, string>
+}
+
+export interface IPQualityFactor {
+  CountryCode?: Record<string, string>
+  Proxy?: Record<string, boolean | null>
+  Tor?: Record<string, boolean | null>
+  VPN?: Record<string, boolean | null>
+  Server?: Record<string, boolean | null>
+  Abuser?: Record<string, boolean | null>
+  Robot?: Record<string, boolean | null>
+}
+
+export interface IPQualityMediaStatus {
+  Status?: string
+  Region?: string
+  Type?: string
+}
+
+export interface IPQualityMail {
+  Port25?: boolean | null
+  Providers?: Record<string, boolean | null>
+  DNSBlacklist: IPQualityDNSBlacklist
+}
+
+export interface IPQualityDNSBlacklist {
+  Total: number
+  Clean: number
+  Marked: number
+  Blacklisted: number
+}
+
+export interface ExternalSubscription {
+  id: number
+  name: string
+  url: string
+  user_agent: string
+  skip_cert_verify: boolean
+  auto_update: boolean
+  update_interval_hours: number
+  format: string
+  node_count: number
+  upload: number
+  download: number
+  total: number
+  expire?: number | null
+  last_sync_at?: string | null
+  last_attempt_at?: string | null
+  last_error?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface ExternalChain {
+  id: number
+  subscription_id: number
+  name: string
+  protocol: string
+  server: string
+  port: number
+  config: unknown
+  config_sha256: string
+  created_at: string
+}

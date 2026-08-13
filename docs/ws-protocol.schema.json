@@ -1,0 +1,448 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lattix.dev/schema/ws-protocol.schema.json",
+  "title": "Lattix Panel-Agent WebSocket RPC envelope",
+  "type": "object",
+  "$defs": {
+    "agentSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "reconnect", "telemetry", "drift_detection"],
+      "properties": {
+        "revision": {"type": "integer", "minimum": 1},
+        "reconnect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "max_retries"],
+          "properties": {
+            "mode": {"enum": ["infinite", "limited"]},
+            "max_retries": {"type": "integer", "minimum": 1, "maximum": 100}
+          }
+        },
+        "telemetry": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["interval_seconds"],
+          "properties": {"interval_seconds": {"type": "integer", "minimum": 10, "maximum": 3600}}
+        },
+        "drift_detection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["interval_seconds"],
+          "properties": {"interval_seconds": {"type": "integer", "minimum": 5, "maximum": 3600}}
+        }
+      }
+    },
+    "settingsDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "panel", "agent"],
+      "properties": {
+        "schema_version": {"const": 1},
+        "panel": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["instance_id", "version", "public_url", "ws_url"],
+          "properties": {
+            "instance_id": {"type": "string", "pattern": "^p_[0-9a-f]{32}$"},
+            "version": {"type": "string"},
+            "public_url": {"type": "string"},
+            "ws_url": {"type": "string"}
+          }
+        },
+        "agent": {"$ref": "#/$defs/agentSettings"}
+      }
+    },
+    "lifecycleVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["epoch", "revision"],
+      "properties": {
+        "epoch": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+        "revision": {"type": "integer", "minimum": 1}
+      }
+    },
+    "panelLifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["panel_instance_id", "state", "epoch", "revision", "entered_at", "retry_policy", "latency_resume_window_ms"],
+      "properties": {
+        "panel_instance_id": {"type": "string", "pattern": "^p_[0-9a-f]{32}$"},
+        "state": {"enum": ["startup", "active", "updating", "faulted"]},
+        "epoch": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+        "revision": {"type": "integer", "minimum": 1},
+        "entered_at": {"type": "string", "format": "date-time"},
+        "fault": {"type": "string"},
+        "retry_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min_ms", "max_ms"],
+          "properties": {
+            "min_ms": {"type": "integer", "minimum": 0},
+            "max_ms": {"type": "integer", "minimum": 0}
+          }
+        },
+        "latency_resume_window_ms": {"type": "integer", "minimum": 0}
+      }
+    },
+    "trafficCounter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["up", "down"],
+      "properties": {
+        "node_id": {"type": "integer", "minimum": 1},
+        "endpoint_id": {"type": "integer", "minimum": 1},
+        "hop_id": {"type": "integer", "minimum": 1},
+        "user": {"type": "string"},
+        "up": {"type": "integer", "minimum": 0},
+        "down": {"type": "integer", "minimum": 0}
+      },
+      "oneOf": [
+        {"required": ["node_id"]},
+        {"required": ["endpoint_id"]},
+        {"required": ["hop_id"]},
+        {"required": ["user"]}
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": ["kind", "type", "request_id", "trace_id", "data"],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": ["request", "response", "event"]
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$",
+      "description": "hierarchical domain.action; unknown valid actions receive UNSUPPORTED_ACTION"
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "trace_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    },
+    "message": {"type": "string"},
+    "data": {}
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {"kind": {"const": "request"}, "type": {"const": "shared-endpoint.apply"}},
+        "required": ["kind", "type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["endpoint_id", "config", "clients", "routes"],
+            "properties": {
+              "endpoint_id": {"type": "integer", "minimum": 1},
+              "config": {"type": "object"},
+              "clients": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["id", "email"],
+                  "properties": {"id": {"type": "string"}, "email": {"type": "string", "pattern": "^access:[1-9][0-9]*$"}}
+                }
+              },
+              "routes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["chain_id", "users"],
+                  "properties": {
+                    "chain_id": {"type": "integer", "minimum": 1},
+                    "users": {"type": "array", "items": {"type": "string"}},
+                    "direct": {"type": "boolean"},
+                    "target_address": {"type": "string"},
+                    "target_port": {"type": "integer", "minimum": 1},
+                    "tunnel_uuid": {"type": "string"},
+                    "target": {"type": "object"}
+                  }
+                }
+              },
+              "dest_candidates": {"type": "array", "items": {"type": "string"}},
+              "port_candidates": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 65535}}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"kind": {"const": "request"}, "type": {"const": "agent.session.open"}},
+        "required": ["kind", "type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["protocol_version", "agent_version", "xray_version", "xray_running"],
+            "properties": {
+              "protocol_version": {"const": 1},
+              "agent_version": {"type": "string"},
+              "xray_version": {"type": "string"},
+              "xray_running": {"type": "boolean"},
+              "nic_addresses": {"type": "array", "items": {"type": "string"}},
+              "last_lifecycle": {"$ref": "#/$defs/lifecycleVersion"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"kind": {"const": "response"}, "type": {"const": "agent.session.open"}, "code": {"const": "OK"}},
+        "required": ["kind", "type", "code"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["server_id", "session_id", "session_kind", "panel_state"],
+            "properties": {
+              "server_id": {"type": "integer", "minimum": 1},
+              "session_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+              "session_kind": {"enum": ["initial", "reconnect"]},
+              "issued_token": {"type": "string"},
+              "credential_exchange_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+              "panel_state": {"$ref": "#/$defs/panelLifecycle"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"kind": {"const": "request"}, "type": {"const": "agent.credential.commit"}},
+        "required": ["kind", "type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["exchange_id"],
+            "properties": {"exchange_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"kind": {"const": "request"}, "type": {"const": "agent.session.ready"}},
+        "required": ["kind", "type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["session_id", "lifecycle"],
+            "properties": {
+              "session_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+              "lifecycle": {"$ref": "#/$defs/lifecycleVersion"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"kind": {"const": "request"}, "type": {"const": "panel.lifecycle.changed"}},
+        "required": ["kind", "type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["panel_state"],
+            "properties": {"panel_state": {"$ref": "#/$defs/panelLifecycle"}}
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"kind": {"const": "response"}},
+        "required": ["kind"]
+      },
+      "then": {"required": ["code", "message"]}
+    },
+    {
+      "if": {
+        "properties": {"kind": {"enum": ["request", "event"]}},
+        "required": ["kind"]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {"required": ["code"]},
+            {"required": ["message"]}
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {"const": "request"},
+          "type": {"const": "agent.settings.sync"}
+        },
+        "required": ["kind", "type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["panel_instance_id", "applied_revision"],
+            "properties": {
+              "panel_instance_id": {"type": "string"},
+              "applied_revision": {"type": "integer", "minimum": 0},
+              "last_apply_error": {"type": "string", "maxLength": 512}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {"const": "response"},
+          "type": {"const": "agent.settings.sync"}
+        },
+        "required": ["kind", "type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["changed"],
+            "properties": {
+              "changed": {"type": "boolean"},
+              "settings": {"$ref": "#/$defs/settingsDocument"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {"const": "event"},
+          "type": {"const": "agent.settings.changed"}
+        },
+        "required": ["kind", "type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["revision"],
+            "properties": {"revision": {"type": "integer", "minimum": 1}}
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"kind": {"const": "event"}, "type": {"const": "telemetry.report"}},
+        "required": ["kind", "type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["xray_instance_id", "traffic"],
+            "properties": {
+              "xray_instance_id": {"type": "string", "minLength": 1},
+              "traffic": {"type": "array", "items": {"$ref": "#/$defs/trafficCounter"}}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"kind": {"const": "request"}, "type": {"const": "chain-hop.apply"}},
+        "required": ["kind", "type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["chain_id", "revision_id", "hop_id", "kind"],
+            "properties": {
+              "chain_id": {"type": "integer", "minimum": 1},
+              "revision_id": {"type": "integer", "minimum": 1},
+              "hop_id": {"type": "integer", "minimum": 1},
+              "kind": {"enum": ["portal", "bridge", "forward"]}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"kind": {"const": "request"}, "type": {"const": "xray.cleanup"}},
+        "required": ["kind", "type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["dry_run"],
+            "properties": {
+              "dry_run": {"type": "boolean"},
+              "expected_inbound_tags": {"type": "array", "items": {"type": "string"}},
+              "expected_pieces": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"kind": {"const": "response"}, "type": {"const": "xray.cleanup"}},
+        "required": ["kind", "type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "removed_inbounds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tag": {"type": "string"},
+                    "port": {"type": "integer"}
+                  }
+                }
+              },
+              "removed_pieces": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        }
+      }
+    }
+  ]
+}

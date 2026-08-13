@@ -1,0 +1,39 @@
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Go
+*.exe
+*.test
+*.out
+/vendor/
+
+# Frontend (bun / node)
+node_modules/
+src/frontend/dist/
+src/backend/internal/web/dist/*
+!src/backend/internal/web/dist/.gitkeep
+
+# SQLite
+*.db
+*.db-journal
+*.sqlite3
+
+# 本地构建产物
+/lattix-backend
+/dist/
+
+# Env / secrets
+.env
+
+# Tooling artifacts
+.codegraph/
+.zcode/
+/.qoder/
+/.worktree/
+/.superpowers/
+
+# Build artifacts
+/backend
