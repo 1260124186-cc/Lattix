@@ -56,7 +56,10 @@ func buildExternalLink(n extsub.Node) (string, bool) {
 		}
 		return "vmess://" + base64.RawURLEncoding.EncodeToString(raw), true
 	case "ss":
-		cred := base64.StdEncoding.EncodeToString([]byte(extStr(e, "method") + ":" + extStr(e, "password")))
+		// SIP002：userinfo 须为 base64url 无填充（RawURLEncoding）。
+		// 用 StdEncoding 会引入 =/+//，解码后明文若含 @ 等分隔符，
+		// 解析端按明文 @ 切分会把密码截断、主机错位，导致重新导入失败。
+		cred := base64.RawURLEncoding.EncodeToString([]byte(extStr(e, "method") + ":" + extStr(e, "password")))
 		query := externalQuery(e, "method", "password")
 		if query != "" {
 			return "ss://" + cred + "@" + hostPort + "?" + query + "#" + name, true

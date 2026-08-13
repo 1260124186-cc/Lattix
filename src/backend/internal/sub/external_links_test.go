@@ -61,6 +61,29 @@ func TestBuildExternalLink(t *testing.T) {
 		t.Fatalf("ss reparse err = %v", err)
 	}
 
+	// 含特殊字符的密码：StdEncoding 的 =/+// 会让解析端按明文 @ 切分时
+	// 截断密码或错位主机；SIP002 须用 base64url 无填充，回环须保持原值。
+	for _, pw := range []string{"p@ss", "p/ss", "p+ss", "a:b", "密码=测试"} {
+		link, ok := buildExternalLink(extNode("ss-special", "ss", "5.6.7.8", 8388, map[string]any{
+			"method": "aes-128-gcm", "password": pw,
+		}))
+		if !ok {
+			t.Fatalf("ss link failed for password %q", pw)
+		}
+		if strings.ContainsAny(link[5:strings.IndexByte(link, '@')], "=+/") {
+			t.Fatalf("ss userinfo must be base64url unpadded, got %q", link)
+		}
+		nodes, _, err := extsub.ParseSubscription([]byte(link))
+		if err != nil || len(nodes) != 1 {
+			t.Fatalf("reparse password %q: nodes %v err %v", pw, nodes, err)
+		}
+		back := nodes[0]
+		if back.Server != "5.6.7.8" || back.Port != 8388 ||
+			back.Extra["method"] != "aes-128-gcm" || back.Extra["password"] != pw {
+			t.Fatalf("round trip password %q = %+v", pw, back)
+		}
+	}
+
 	if _, ok := buildExternalLink(extNode("x", "unknown", "1.2.3.4", 1, nil)); ok {
 		t.Fatal("unknown protocol unexpectedly serialized")
 	}

@@ -36,6 +36,33 @@ func TestParseLinksBase64Bundle(t *testing.T) {
 	}
 }
 
+func TestParseLinksSSSpecialPassword(t *testing.T) {
+	parseOne := func(t *testing.T, link string) Node {
+		t.Helper()
+		nodes, format, err := ParseSubscription([]byte(link))
+		if err != nil || format != "v2ray" || len(nodes) != 1 {
+			t.Fatalf("nodes %v format %q err %v", nodes, format, err)
+		}
+		return nodes[0]
+	}
+	// SIP002：密码含 @ 等分隔符，解码后明文里的 @ 属密码内容而非 userinfo/host 分隔符。
+	for _, pw := range []string{"p@ss", "p/ss", "a:b", "密码=测试"} {
+		link := "ss://" + base64urlEncode("aes-128-gcm:"+pw) + "@5.6.7.8:8388#ss-special"
+		n := parseOne(t, link)
+		if n.Server != "5.6.7.8" || n.Port != 8388 ||
+			n.Extra["method"] != "aes-128-gcm" || n.Extra["password"] != pw {
+			t.Fatalf("password %q -> %+v", pw, n)
+		}
+	}
+	// 旧格式：ss://base64(method:password@host:port)#name —— 整体 base64，@ 在明文里。
+	legacy := "ss://" + base64Encode("aes-128-gcm:pass@1.2.3.4:8388") + "#legacy-ss"
+	n := parseOne(t, legacy)
+	if n.Server != "1.2.3.4" || n.Port != 8388 ||
+		n.Extra["method"] != "aes-128-gcm" || n.Extra["password"] != "pass" {
+		t.Fatalf("legacy ss = %+v", n)
+	}
+}
+
 func TestParseLinksVmessAndV2rayN(t *testing.T) {
 	vmessJSON := `{"v":"2","ps":"vmess-01","add":"5.6.7.8","port":"443","id":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","aid":"0","scy":"auto","net":"ws","type":"none","host":"h.example.com","path":"/p","tls":"tls","sni":"h.example.com"}`
 	vmessLink := "vmess://" + base64urlEncode(vmessJSON)

@@ -291,19 +291,28 @@ func parseVmessJSON(decoded string) (Node, bool) {
 }
 
 func parseSSURI(u *url.URL) (Node, bool) {
-	userinfo := u.User.String()
-	if userinfo == "" && u.Host != "" {
-		userinfo = u.Host
-	}
-	decoded, err := tryBase64Decode(userinfo)
-	if err != nil {
-		return Node{}, false
-	}
-	// SIP002: method:password@host:port?plugin=...
-	at := strings.LastIndex(decoded, "@")
-	hostPort := decoded
-	if at >= 0 {
-		hostPort = decoded[at+1:]
+	// SIP002：ss://base64url(method:password)@host:port#name
+	// userinfo 由 url.Parse 拆出，host:port 直接取 u.Host；
+	// 解码后的 method:password 即便含 @ 也属密码内容，不能再用 @ 切分。
+	// 仅当 u.User 为空（旧格式 ss://base64(method:password@host:port)）时，
+	// 才从解码明文里按 @ 切分凭据与 host:port。
+	var credentials, hostPort string
+	if userinfo := u.User.String(); userinfo != "" {
+		decoded, err := tryBase64Decode(userinfo)
+		if err != nil {
+			return Node{}, false
+		}
+		credentials, hostPort = decoded, u.Host
+	} else {
+		decoded, err := tryBase64Decode(u.Host)
+		if err != nil {
+			return Node{}, false
+		}
+		at := strings.LastIndex(decoded, "@")
+		if at < 0 {
+			return Node{}, false
+		}
+		credentials, hostPort = decoded[:at], decoded[at+1:]
 	}
 	var server string
 	var port int
@@ -312,15 +321,7 @@ func parseSSURI(u *url.URL) (Node, bool) {
 		port, _ = strconv.Atoi(hp[1])
 	}
 	if server == "" || port == 0 {
-		// 旧格式：ss://base64(method:password@host:port)#name
-		hostPort = u.Host
-		if hp := strings.SplitN(hostPort, ":", 2); len(hp) == 2 {
-			server = hp[0]
-			port, _ = strconv.Atoi(hp[1])
-		}
-		if server == "" || port == 0 {
-			return Node{}, false
-		}
+		return Node{}, false
 	}
 	node := Node{
 		Name:   nodeName(u.Fragment),
@@ -328,10 +329,6 @@ func parseSSURI(u *url.URL) (Node, bool) {
 		Server: server,
 		Port:   port,
 		Extra:  extraFromQuery(u),
-	}
-	credentials := decoded
-	if at >= 0 {
-		credentials = decoded[:at]
 	}
 	parts := strings.SplitN(credentials, ":", 2)
 	node.Extra = extraWith(node.Extra, "method", parts[0])
